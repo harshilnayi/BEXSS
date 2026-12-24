@@ -29,6 +29,9 @@ tb.Spinbox(row, from_=1, to=5, textvariable=depth_var, width=6,
 waf_var = tb.BooleanVar()
 tb.Checkbutton(row, text="Include WAF‑bypass payloads",
                variable=waf_var, bootstyle="danger").pack(side=LEFT, padx=12)
+insecure_var = tb.BooleanVar()      # off: TLS certificates are verified
+tb.Checkbutton(row, text="Skip TLS certificate verification",
+               variable=insecure_var, bootstyle="danger").pack(side=LEFT, padx=12)
 
 progress = tb.Progressbar(frame, mode="determinate", length=800,
                           bootstyle="success-striped", maximum=100)
@@ -60,14 +63,16 @@ def start_scan():
     if not base.startswith(("http://","https://")):
         gui_log("[!] Enter full http/https URL\n","safe");return
     depth, include=depth_var.get(),waf_var.get()
+    verify=not insecure_var.get()
     stop_evt.clear()
     def worker():
         gui_log(f"[*] Crawling {base} (depth={depth})…\n","info")
-        get_urls,post_forms=crawl(base,depth)
+        get_urls,post_forms=crawl(base,depth,verify)
         if base not in get_urls:          # ensure manual URL is scanned!
             get_urls.insert(0,base)
         gui_log(f"[+] GET: {len(get_urls)}  POST: {len(post_forms)} targets\n","info")
-        full_scan(base,get_urls,post_forms,include,gui_log,pcb_factory(),stop_evt)
+        full_scan(base,get_urls,post_forms,include,gui_log,pcb_factory(),stop_evt,
+                  verify_tls=verify)
         finish_bar()
     Thread(target=worker,daemon=True).start()
 def stop_scan():

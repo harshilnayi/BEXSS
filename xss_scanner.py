@@ -5,12 +5,12 @@ xss_scanner.py
   set window.__domxss
 • Saves a screenshot for each DOM hit
 • Writes PDF, CSV, HTML
-• Silences urllib3 InsecureRequestWarning
+• Verifies TLS certificates unless the caller passes verify_tls=False
 """
 
 from __future__ import annotations
-import urllib.parse, time, os, json, csv, html, contextlib, warnings
-import requests
+import urllib.parse, time, os, json, csv, html, contextlib
+import requests, urllib3
 from threading import Event
 from concurrent.futures import as_completed
 from selenium import webdriver
@@ -18,10 +18,6 @@ from selenium.webdriver.chrome.options import Options
 from utils import save_screenshot, pool
 from xss_payloads import all_payloads, DOM
 from report_generator import generate_pdf
-
-# ── suppress HTTPS warnings ────────────────────────────
-import urllib3
-warnings.simplefilter("ignore", urllib3.exceptions.InsecureRequestWarning)
 
 # ── globals ────────────────────────────────────────────
 SEVERITY = {"Reflective": "High", "DOM": "Moderate"}
@@ -57,9 +53,14 @@ def full_scan(base_url: str,
               log,
               pcb,
               stop_evt: Event,
-              dom: bool = True):
+              dom: bool = True,
+              verify_tls: bool = True):
 
     open(LOGFILE, "w").close()        # reset log each run
+    SESSION.verify = verify_tls
+    if not verify_tls:
+        urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+        log("[!] TLS certificate verification is off for this scan.\n", "vuln")
     payloads = all_payloads(include_waf)
     total    = len(get_urls) + len(post_forms) + len(get_urls)  # GET + POST + DOM pass
     vulns, seen, start, done = [], set(), time.time(), 0
@@ -82,7 +83,7 @@ def full_scan(base_url: str,
 
     # DOM pass (single thread)
     try:
-        if dom: _scan_dom(get_urls, payloads, seen, vulns, log, stop_evt)
+        if dom: _scan_dom(get_urls, payloads, seen, vulns, log, stop_evt, verify_tls)
     except Exception as err:          # e.g. Chrome missing or the browser died
         _report_error(err, "DOM pass", log)
     step()
@@ -144,7 +145,7 @@ def _scan_get(url, payloads, seen, vulns, log, stop):
             if stop.is_set(): return
             tgt = _replace(url, pl)
             if tgt in seen: return
-            r = SESSION.get(tgt, timeout=8, verify=False)
+            r = SESSION.get(tgt, timeout=8)
             if _reflected(pl, r):
                 _record("Reflective", tgt, r, vulns, log, seen); return
 
@@ -157,7 +158,7 @@ def _scan_get(url, payloads, seen, vulns, log, stop):
             tgt = urllib.parse.urlunparse(parsed._replace(
                   query=urllib.parse.urlencode(fuzz, doseq=True)))
             if tgt in seen: return
-            r = SESSION.get(tgt, timeout=8, verify=False)
+            r = SESSION.get(tgt, timeout=8)
             if _reflected(pl, r):
                 _record("Reflective", tgt, r, vulns, log, seen); return
 
@@ -168,15 +169,16 @@ def _scan_post(action, fields, payloads, seen, vulns, log, stop):
             sig = f"{action}|{field}"
             if sig in seen: return
             data = fields.copy(); data[field] = pl
-            r = SESSION.post(action, data=data, timeout=8, verify=False)
+            r = SESSION.post(action, data=data, timeout=8)
             if _reflected(pl, r):
                 _record("Reflective", action, r, vulns, log, seen, field); return
 
 # ── DOM scanning ─────────────────────────────────────
-def _scan_dom(urls, payloads, seen, vulns, log, stop):
+def _scan_dom(urls, payloads, seen, vulns, log, stop, verify_tls=True):
     opts = Options()
     opts.add_argument("--headless=new"); opts.add_argument("--disable-gpu")
     opts.add_argument("--log-level=3")
+    if not verify_tls: opts.add_argument("--ignore-certificate-errors")
     # Selenium uses the chromedriver on PATH, or downloads one that matches Chrome
     drv = webdriver.Chrome(options=opts)
     drv.set_page_load_timeout(30)

@@ -12,7 +12,7 @@ from bs4 import BeautifulSoup
 def _in_scope(url: str, base_netloc: str) -> bool:
     return urlparse(url).netloc == base_netloc
 
-def crawl(start_url: str, max_depth: int = 2):
+def crawl(start_url: str, max_depth: int = 2, verify: bool = True):
     visited, get_urls, post_forms = set(), [], []
     q = deque([(start_url, 0)])
     base_netloc = urlparse(start_url).netloc
@@ -24,7 +24,7 @@ def crawl(start_url: str, max_depth: int = 2):
         visited.add(url)
 
         try:
-            r = requests.get(url, timeout=5)
+            r = requests.get(url, timeout=5, verify=verify)
         except Exception:
             continue
 
