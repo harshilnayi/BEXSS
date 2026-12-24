@@ -207,6 +207,10 @@ def _scan_dom(urls, payloads, seen, vulns, log, stop, verify_tls=True):
                 tgt = _replace(base, pl)
                 if tgt in seen: continue
                 try:
+                    # Start from an empty page. When a load ends without a new document
+                    # (204, a download) Chrome keeps the one it had, and with it a flag
+                    # that an earlier finding set.
+                    drv.get("about:blank")
                     drv.get(tgt)
                     time.sleep(1)  # allow scripts
                     # The only evidence accepted: the payload's script ran and set
