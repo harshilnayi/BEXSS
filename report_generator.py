@@ -8,12 +8,13 @@ from fpdf import FPDF
 import pathlib
 
 FONT = pathlib.Path(__file__).with_name("DejaVuSans.ttf")   # next to this file, not the cwd
+BOLD = FONT.with_name("DejaVuSans-Bold.ttf")
 
 class PDF(FPDF):
     def __init__(self):
         super().__init__(orientation="P", unit="mm", format="A4")
         self.add_font("DejaVu", "", str(FONT), uni=True)
-        self.add_font("DejaVu", "B", str(FONT), uni=True)
+        self.add_font("DejaVu", "B", str(BOLD), uni=True)
         self.set_font("DejaVu", "", 11)
 
 def _fit(pdf: FPDF, text: str, width: float) -> str:
