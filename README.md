@@ -172,8 +172,8 @@ the `gui` group under Xvfb.
 ## Responsible use
 
 Test only systems you own or have written permission to test. Scanning sends attack payloads
-to every parameter and form the crawler finds, and submits POST forms with test data, which
-can create records on the target. Doing that to a system without authorisation can be a
+to every parameter and form the crawler collects on the target, and submits POST forms with
+test data, which can create records there. Doing that to a system without authorisation can be a
 criminal offence. Use the lab server in this repository to learn how the tool behaves before
 pointing it at anything else.
 
