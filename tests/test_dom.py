@@ -53,8 +53,8 @@ def test_payload_text_in_page_source_is_not_flagged(lab, log):
 
 
 def test_parameter_that_is_not_fuzzed_is_not_flagged(lab, log):
-    # without a FUZZ marker the payload goes into an added FUZZ parameter,
-    # which this page does not read
+    # without a FUZZ marker the payload is appended as the name of an extra, empty
+    # query parameter (...&<payload>=); this page reads only the value of q
     assert scan_dom([f"{lab}/dom/write?q=hello"], log) == []
 
 

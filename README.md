@@ -26,23 +26,29 @@ A finding is recorded when both are true:
 - the payload comes back unchanged in the response body, and
 - the response `Content-Type` is `text/html` or `application/xhtml+xml`, or is missing.
 
-Every payload contains `<`, so a page that HTML-escapes its output does not match, and JSON or
-plain-text responses are skipped. This shows that the server returns markup unescaped in an
-HTML response. It does not show that the markup runs: the check does not look at where the
+Every payload contains `<`, so a page that HTML-escapes its output does not match. Responses
+of every other content type are skipped. That leaves out JSON and plain text, and it also
+leaves out `image/svg+xml` and `text/xml`, where a browser can run script, so a reflection in
+an SVG or XML response is missed. A finding shows that the server returns markup unescaped in
+an HTML response. It does not show that the markup runs: the check does not look at where the
 payload lands (a comment, a `<textarea>`, a script string) and does not know about a Content
 Security Policy. Treat a reflected finding as a candidate to confirm in a browser.
 
 **DOM pass** (Selenium, headless Chrome). Each URL is loaded with a payload that sets
 `window.__domxss = 1`, once as `<svg><script>` and once as `<img onerror>`. After one second
 the scanner reads the flag. A finding is recorded only when the flag is set, which means the
-injected script ran in the browser; a screenshot is saved with it. The payload goes where the
-`FUZZ` marker is. A URL without a marker gets the payload in an added `FUZZ` parameter, so to
-test a specific parameter in this pass, enter the URL as `...?q=FUZZ`. The pass does not tell a
-client-side sink from a server-side reflection: both run the script, and both are reported as
-"DOM".
+injected script ran in the browser; a screenshot is saved with it. The browser goes to
+`about:blank` before each load, so the flag cannot be left over from the page before. The
+payload goes where the `FUZZ` marker is. A URL without a marker gets the payload, URL-encoded,
+appended as the name of an extra query parameter with an empty value (`...&<payload>=`). That
+reaches only code that works on the whole query string, the whole URL or the parameter names,
+so to test a specific parameter in this pass enter the URL as `...?q=FUZZ`. The pass does not
+tell a client-side sink from a server-side reflection: both run the script, and both are
+reported as "DOM".
 
-The scanner stops at the first finding for a URL or form and moves on, so it reports one
-finding per URL, not one per parameter. Reports name the two checks "Reflective" and "DOM".
+Each check stops at its first finding for a URL or form and moves on, so there is at most one
+finding per URL or form per check, not one per parameter or field. A URL can have both a
+Reflective and a DOM finding. Reports name the two checks "Reflective" and "DOM".
 The severity column is a fixed label per check (Reflective: High, DOM: Moderate), not a risk
 rating.
 
@@ -146,15 +152,19 @@ pytest
 ```
 
 The tests start `tests/lab_server.py` on a free 127.0.0.1 port and run the crawler and scanner
-against it. The scanner is never pointed at any other host.
+against it. The scanner is never pointed at any other host. The scope tests start a second
+server on another 127.0.0.1 port, which stands in for a site that is not the target, and
+check that no request reaches it.
 
 - Default run: reflected parameter found, escaped reflection not flagged, JSON and plain-text
-  responses not flagged, crawled links with query strings and POST form fields scanned,
-  reports written, worker errors logged, TLS verification on by default, demo servers
+  responses not flagged, crawled links with query strings and POST form fields scanned, a
+  form or redirect that leaves the host not followed, a malformed link not stopping the
+  crawl, reports written, worker errors logged, TLS verification on by default, demo servers
   loopback only.
 - `dom` tests: the DOM pass and the keystroke demo in headless Chrome. They are skipped when
   `chromedriver` is not on `PATH`.
-- `gui` tests: a scan started from the real window. They run only with `BEXSS_GUI_TESTS=1`.
+- `gui` tests: scans started from the real window, and a crawl error shown in its log. They
+  run only with `BEXSS_GUI_TESTS=1`.
 
 The GitHub Actions workflow runs `flake8` and all three groups on Ubuntu with Python 3.12,
 the `gui` group under Xvfb.
