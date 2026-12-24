@@ -15,7 +15,7 @@ from __future__ import annotations
 import urllib.parse, time, os, json, csv, html, re, contextlib, warnings
 import requests
 from threading import Event
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import as_completed
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.chrome.service import Service
@@ -32,7 +32,6 @@ warnings.simplefilter("ignore", urllib3.exceptions.InsecureRequestWarning)
 SEVERITY = {"Reflective": "High", "DOM": "Moderate"}
 LOGFILE  = "scan_log.txt"
 SESSION  = requests.Session()
-open(LOGFILE, "w").close()        # reset log each run
 
 # ── IO helpers ─────────────────────────────────────────
 def _log_json(obj: dict): open(LOGFILE, "a", encoding="utf-8").write(
@@ -63,6 +62,7 @@ def full_scan(base_url: str,
               pcb,
               stop_evt: Event):
 
+    open(LOGFILE, "w").close()        # reset log each run
     payloads = all_payloads(include_waf)
     total    = len(get_urls) + len(post_forms) + len(get_urls)  # GET + POST + DOM pass
     vulns, seen, start, done = [], set(), time.time(), 0
@@ -76,17 +76,22 @@ def full_scan(base_url: str,
 
     # Thread‑pooled GET & POST
     with pool() as executor:
-        futs = [executor.submit(_scan_get, u, payloads, seen, vulns, log, stop_evt)
-                for u in get_urls]
-        futs += [executor.submit(_scan_post, a, f, payloads, seen, vulns, log, stop_evt)
-                 for a, f in post_forms]
-        for _ in as_completed(futs): step()
+        futs = {executor.submit(_scan_get, u, payloads, seen, vulns, log, stop_evt): u
+                for u in get_urls}
+        futs.update({executor.submit(_scan_post, a, f, payloads, seen, vulns, log, stop_evt): a
+                     for a, f in post_forms})
+        for fut in as_completed(futs):
+            _report_error(fut.exception(), futs[fut], log); step()
 
     # DOM pass (single thread)
-    _scan_dom(get_urls, payloads, seen, vulns, log, stop_evt); step()
+    try:
+        _scan_dom(get_urls, payloads, seen, vulns, log, stop_evt)
+    except Exception as err:          # e.g. Chrome missing or the browser died
+        _report_error(err, "DOM pass", log)
+    step()
 
     if stop_evt.is_set():
-        log("[!] Scan cancelled.\n", "safe"); return
+        log("[!] Scan cancelled.\n", "safe"); return vulns
 
     elapsed = time.time() - start
     pdf = generate_pdf(base_url, vulns, elapsed)
@@ -97,17 +102,24 @@ def full_scan(base_url: str,
     if os.name == "nt":
         with contextlib.suppress(Exception):
             os.startfile(pdf)  # type: ignore
+    return vulns
 
 # ── worker helpers ────────────────────────────────────
 def _replace(url, payload): return url.replace("FUZZ", urllib.parse.quote_plus(payload))
 
+def _report_error(err, where, log):
+    """Show an exception from a worker in the scan log instead of dropping it."""
+    if err is not None:
+        log(f"[!] {where}: {type(err).__name__}: {err}\n", "vuln")
+
 def _record(vtype, url, resp, vulns, log, seen, field="", shot=""):
     sig = url if not field else f"{url}|{field}"
     seen.add(sig)
-    hdr = resp.headers if resp else {}
-    ck  = resp.cookies.get_dict() if resp else {}
+    # "resp is not None": a requests.Response is falsy for 4xx/5xx statuses
+    hdr = dict(resp.headers) if resp is not None else {}
+    ck  = resp.cookies.get_dict() if resp is not None else {}
     vulns.append({"type": vtype, "severity": SEVERITY[vtype],
-                  "url": url, "field": field, "headers": dict(hdr),
+                  "url": url, "field": field, "headers": hdr,
                   "cookies": ck, "screenshot": shot})
     _log_json({"type": vtype, "url": url, "headers": hdr, "cookies": ck})
     log(f"[VULN] {vtype} XSS → {url}\n", "vuln")
