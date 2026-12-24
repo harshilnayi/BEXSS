@@ -1,25 +1,20 @@
 """
-xss_scanner.py  –  FINAL
-• Thread‑pooled GET + POST
-• Persistent cookies (requests.Session)
-• Robust DOM detection:
-    ① looks for window.__domxss flag
-    ② OR detects payload string inside pageSource
-    ③ OR detects Angular / template‑inject alert via console logs
-• Saves screenshots
+xss_scanner.py
+• Thread‑pooled GET + POST reflected check (one requests.Session)
+• DOM pass in headless Chrome: a hit means the injected script ran and
+  set window.__domxss
+• Saves a screenshot for each DOM hit
 • Writes PDF, CSV, HTML
 • Silences urllib3 InsecureRequestWarning
 """
 
 from __future__ import annotations
-import urllib.parse, time, os, json, csv, html, re, contextlib, warnings
+import urllib.parse, time, os, json, csv, html, contextlib, warnings
 import requests
 from threading import Event
 from concurrent.futures import as_completed
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
-from selenium.webdriver.chrome.service import Service
-from webdriver_manager.chrome import ChromeDriverManager
 from utils import save_screenshot, pool
 from xss_payloads import all_payloads, DOM
 from report_generator import generate_pdf
@@ -61,7 +56,8 @@ def full_scan(base_url: str,
               include_waf: bool,
               log,
               pcb,
-              stop_evt: Event):
+              stop_evt: Event,
+              dom: bool = True):
 
     open(LOGFILE, "w").close()        # reset log each run
     payloads = all_payloads(include_waf)
@@ -86,7 +82,7 @@ def full_scan(base_url: str,
 
     # DOM pass (single thread)
     try:
-        _scan_dom(get_urls, payloads, seen, vulns, log, stop_evt)
+        if dom: _scan_dom(get_urls, payloads, seen, vulns, log, stop_evt)
     except Exception as err:          # e.g. Chrome missing or the browser died
         _report_error(err, "DOM pass", log)
     step()
@@ -181,40 +177,34 @@ def _scan_dom(urls, payloads, seen, vulns, log, stop):
     opts = Options()
     opts.add_argument("--headless=new"); opts.add_argument("--disable-gpu")
     opts.add_argument("--log-level=3")
-    drv = webdriver.Chrome(service=Service(ChromeDriverManager().install()), options=opts)
+    # Selenium uses the chromedriver on PATH, or downloads one that matches Chrome
+    drv = webdriver.Chrome(options=opts)
     drv.set_page_load_timeout(30)
 
     dom_payloads = [p for p in payloads if p in DOM]
-    for base_url in urls:
-        if stop.is_set(): break
-        base = base_url if "FUZZ" in base_url else (
-               base_url + ("&FUZZ=" if "?" in base_url else "?FUZZ="))
-        for pl in dom_payloads:
+    try:
+        for base_url in urls:
             if stop.is_set(): break
-            tgt = _replace(base, pl)
-            if tgt in seen: continue
-            try:
-                drv.get(tgt)
-            except Exception:
-                continue
+            base = base_url if "FUZZ" in base_url else (
+                   base_url + ("&FUZZ=" if "?" in base_url else "?FUZZ="))
+            for pl in dom_payloads:
+                if stop.is_set(): break
+                tgt = _replace(base, pl)
+                if tgt in seen: continue
+                try:
+                    drv.get(tgt)
+                    time.sleep(1)  # allow scripts
+                    # The only evidence accepted: the payload's script ran and set
+                    # the flag. Finding the payload text in the page source or in a
+                    # console message does not show that anything executed.
+                    executed = drv.execute_script("return window.__domxss||null") == 1
+                except Exception:
+                    continue
 
-            time.sleep(1)  # allow scripts
-
-            # detection 1: flag variable
-            if drv.execute_script("return window.__domxss||null") == 1:
-                pass_detect = True
-            # detection 2: raw payload appears in DOM
-            elif pl.lower() in drv.page_source.lower():
-                pass_detect = True
-            else:
-                # detection 3: any alert/console error containing our payload
-                console = drv.get_log("browser") if "browser" in drv.log_types else []
-                joined = " ".join(entry["message"] for entry in console)
-                pass_detect = bool(re.search(r"alert\(1\)|__domxss|<svg", joined, re.I))
-
-            if pass_detect:
-                shot = f"screenshots/{int(time.time())}.png"
-                save_screenshot(drv, shot)
-                _record("DOM", tgt, None, vulns, log, seen, shot=shot)
-                break
-    drv.quit()
+                if executed:
+                    shot = f"screenshots/{int(time.time())}.png"
+                    save_screenshot(drv, shot)
+                    _record("DOM", tgt, None, vulns, log, seen, shot=shot)
+                    break
+    finally:
+        drv.quit()

