@@ -36,18 +36,26 @@ def crawl(start_url: str, max_depth: int = 2, verify: bool = True):
 
         # follow links
         for tag in soup.find_all("a", href=True):
-            link = urljoin(url, tag["href"].split("#")[0])
-            if link.startswith(("http://", "https://")) and _in_scope(link, base_netloc):
+            try:
+                link = urljoin(url, tag["href"].split("#")[0])
+                in_scope = _in_scope(link, base_netloc)
+            except ValueError:          # not a URL, e.g. href="http://[oops"
+                continue
+            if link.startswith(("http://", "https://")) and in_scope:
                 q.append((link, depth + 1))
 
         # collect HTML forms
         for form in soup.find_all("form"):
-            action = urljoin(url, form.get("action") or url)
+            try:
+                action = urljoin(url, form.get("action") or url)
+                in_scope = _in_scope(action, base_netloc)
+            except ValueError:          # the action is not a URL
+                continue
             method = (form.get("method") or "get").lower()
             fields = {inp.get("name"): (inp.get("value") or "test")
                       for inp in form.find_all(["input", "textarea"]) if inp.get("name")}
             # a form that posts to another site (newsletter, payment, SSO) is not a target
-            if method == "post" and fields and _in_scope(action, base_netloc):
+            if method == "post" and fields and in_scope:
                 post_forms.append((action, fields))
 
     return get_urls, post_forms

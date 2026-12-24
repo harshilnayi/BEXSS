@@ -74,11 +74,11 @@ def start_scan():
     stop_evt.clear()
     def worker():
         gui_log(f"[*] Crawling {base} (depth={depth})…\n","info")
-        get_urls,post_forms=crawl(base,depth,verify)
-        if base not in get_urls:          # ensure manual URL is scanned!
-            get_urls.insert(0,base)
-        gui_log(f"[+] GET: {len(get_urls)}  POST: {len(post_forms)} targets\n","info")
         try:
+            get_urls,post_forms=crawl(base,depth,verify)
+            if base not in get_urls:          # ensure manual URL is scanned!
+                get_urls.insert(0,base)
+            gui_log(f"[+] GET: {len(get_urls)}  POST: {len(post_forms)} targets\n","info")
             full_scan(base,get_urls,post_forms,include,gui_log,pcb_factory(),stop_evt,
                       verify_tls=verify)
         except Exception as err:          # show the failure instead of a silent dead thread

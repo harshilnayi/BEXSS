@@ -74,6 +74,21 @@ def test_dom_scan_from_the_window(gui, lab, scratch_cwd):
     assert list((scratch_cwd / "screenshots").glob("*.png"))
 
 
+def test_crawl_failure_is_shown_in_the_log(gui, monkeypatch):
+    # the crawl used to run outside the try block: an exception in it ended the
+    # worker thread and left the window on "Crawling…" with no message
+    def broken_crawl(*args):
+        raise ValueError("Invalid IPv6 URL")
+
+    monkeypatch.setattr(gui, "crawl", broken_crawl)
+    gui.log_box.delete("1.0", "end")
+    gui.url_entry.delete(0, "end")
+    gui.url_entry.insert(0, "http://127.0.0.1:1/")
+    gui.start_scan()
+    message = "[!] Scan failed: ValueError: Invalid IPv6 URL"
+    assert run_until(gui, lambda: message in log_text(gui), timeout=30), log_text(gui)
+
+
 def test_listener_button_shows_keys_in_the_log(gui):
     gui.log_box.delete("1.0", "end")
     gui.run("callback_listener.py", "[*] started\n")

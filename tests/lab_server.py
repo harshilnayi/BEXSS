@@ -42,6 +42,16 @@ OFFSITE = """<p><a href="{other}/landing?q=hello">a link to another origin</a></
 </form>
 """
 
+# Not linked from the index. A link and a form action that are not valid URLs,
+# each followed by a valid one that the crawler must still return.
+MALFORMED = """<!doctype html>
+<title>BEXSS lab</title>
+<a href="http://[broken">a link that is not a valid URL</a>
+<a href="/search?q=after">a valid link after it</a>
+<form method="post" action="http://[broken"><input name="email"></form>
+<form method="post" action="/comment"><textarea name="message"></textarea></form>
+"""
+
 # Client-side pages: the server sends the same bytes whatever q is.
 DOM_PAGE = """<!doctype html>
 <title>BEXSS lab</title>
@@ -73,6 +83,8 @@ class LabHandler(BaseHTTPRequestHandler):
         if url.path == "/":
             other = self.server.other
             self._send(INDEX + (OFFSITE.format(other=other) if other else ""))
+        elif url.path == "/malformed":
+            self._send(MALFORMED)
         elif url.path == "/search":
             self._send(f"<!doctype html><p>Results for {q}</p>")
         elif url.path == "/escaped":

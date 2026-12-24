@@ -59,6 +59,14 @@ def test_crawler_collects_links_with_query_strings(lab):
     assert (f"{lab}/comment", {"name": "guest", "message": "test"}) in post_forms
 
 
+def test_malformed_link_or_form_action_does_not_stop_the_crawl(lab):
+    # /malformed has href="http://[broken" and a form with the same action;
+    # urljoin raises ValueError on both
+    get_urls, post_forms = crawl(f"{lab}/malformed")
+    assert get_urls == [f"{lab}/search?q=after"]
+    assert post_forms == [(f"{lab}/comment", {"message": "test"})]
+
+
 def test_form_that_posts_to_another_host_is_not_scanned(lab_with_other_host, other_host, log):
     # the index of this lab has a link and a POST form that point at other_host
     lab = lab_with_other_host
