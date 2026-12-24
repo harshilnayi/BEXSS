@@ -6,7 +6,7 @@ Each POST form is a tuple: (action_url, {field: default_value, ...})
 """
 from collections import deque
 from urllib.parse import urljoin, urlparse
-import requests, re
+import requests
 from bs4 import BeautifulSoup
 
 def _in_scope(url: str, base_netloc: str) -> bool:
@@ -31,7 +31,7 @@ def crawl(start_url: str, max_depth: int = 2):
         soup = BeautifulSoup(r.text, "lxml")
 
         # collect GET URLs with params
-        if "?" in urlparse(url).query:
+        if urlparse(url).query:
             get_urls.append(url)
 
         # follow links
