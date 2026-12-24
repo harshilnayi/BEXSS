@@ -5,12 +5,9 @@ reports hold the full URL, response headers and cookies.
 """
 from datetime import datetime
 from fpdf import FPDF
-import pathlib, urllib.request
+import pathlib
 
 FONT = pathlib.Path(__file__).with_name("DejaVuSans.ttf")   # next to this file, not the cwd
-if not FONT.exists():
-    urllib.request.urlretrieve(
-        "https://dejavu-fonts.github.io/downloads/DejaVuSans.ttf", FONT)
 
 class PDF(FPDF):
     def __init__(self):
