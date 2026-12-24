@@ -2,7 +2,7 @@ import ttkbootstrap as tb
 from ttkbootstrap.constants import *
 from tkinter.scrolledtext import ScrolledText
 from threading import Thread, Event
-import subprocess, sys
+import subprocess, sys, os
 
 from xss_crawler import crawl
 from xss_scanner import full_scan
@@ -84,16 +84,29 @@ tb.Button(btn_row,text="🚀 Start Crawl & Scan 🚀",width=24,
 tb.Button(btn_row,text="🛑 Stop Scan",width=16,
           bootstyle="danger-outline",command=stop_scan).pack(side=LEFT,padx=10)
 
+# Lab demo servers: both listen on 127.0.0.1 only; their output goes to the log box
 srv=tb.Frame(frame);srv.pack(pady=6)
-def run(cmd,msg):subprocess.Popen([sys.executable,cmd],
-               stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);gui_log(msg,"info")
-tb.Button(srv,text="📦 Payload Server",width=18,
+HERE=os.path.dirname(os.path.abspath(__file__))
+procs=[]
+def run(cmd,msg):
+    # -u: unbuffered, so each line the server prints reaches the log at once
+    proc=subprocess.Popen([sys.executable,"-u",os.path.join(HERE,cmd)],text=True,
+                          stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+    procs.append(proc);gui_log(msg,"info")
+    def pump():
+        for line in proc.stdout: gui_log(line,"info")
+    Thread(target=pump,daemon=True).start()
+def on_close():
+    for proc in procs: proc.terminate()      # do not leave the demo servers running
+    root.destroy()
+root.protocol("WM_DELETE_WINDOW",on_close)
+tb.Button(srv,text="Lab demo: payload server",width=26,
           bootstyle="info-outline",
-          command=lambda:run("payload_server.py",
-          "[*] Payload server http://localhost:8080/keylogger.js\n")).pack(side=LEFT,padx=8)
-tb.Button(srv,text="🎧 C2 Listener",width=18,
+          command=lambda:run("demo_payload_server.py",
+          "[*] Lab demo payload server: http://127.0.0.1:8080/keystroke_demo.js\n")).pack(side=LEFT,padx=8)
+tb.Button(srv,text="Lab demo: callback listener",width=26,
           bootstyle="info-outline",
-          command=lambda:run("c2_listener.py",
-          "[*] Listener http://localhost:9000/log\n")).pack(side=LEFT,padx=8)
+          command=lambda:run("callback_listener.py",
+          "[*] Lab demo callback listener: http://127.0.0.1:9000/log\n")).pack(side=LEFT,padx=8)
 
 root.mainloop()
