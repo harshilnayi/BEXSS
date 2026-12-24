@@ -31,6 +31,7 @@ warnings.simplefilter("ignore", urllib3.exceptions.InsecureRequestWarning)
 # ── globals ────────────────────────────────────────────
 SEVERITY = {"Reflective": "High", "DOM": "Moderate"}
 LOGFILE  = "scan_log.txt"
+HTML_TYPES = ("text/html", "application/xhtml+xml")
 SESSION  = requests.Session()
 
 # ── IO helpers ─────────────────────────────────────────
@@ -107,6 +108,16 @@ def full_scan(base_url: str,
 # ── worker helpers ────────────────────────────────────
 def _replace(url, payload): return url.replace("FUZZ", urllib.parse.quote_plus(payload))
 
+def _reflected(payload, resp) -> bool:
+    """True when the payload comes back unchanged in a response a browser renders as HTML.
+
+    Every payload contains '<', so a response that HTML-escapes its input does
+    not match. JSON, plain text and other non-HTML content types are skipped.
+    A response without a Content-Type counts as HTML because browsers sniff it.
+    """
+    ctype = resp.headers.get("Content-Type", "").split(";")[0].strip().lower()
+    return ctype in HTML_TYPES + ("",) and payload in resp.text
+
 def _report_error(err, where, log):
     """Show an exception from a worker in the scan log instead of dropping it."""
     if err is not None:
@@ -138,7 +149,7 @@ def _scan_get(url, payloads, seen, vulns, log, stop):
             tgt = _replace(url, pl)
             if tgt in seen: return
             r = SESSION.get(tgt, timeout=8, verify=False)
-            if pl in r.text:
+            if _reflected(pl, r):
                 _record("Reflective", tgt, r, vulns, log, seen); return
 
     # parameter fuzz
@@ -151,7 +162,7 @@ def _scan_get(url, payloads, seen, vulns, log, stop):
                   query=urllib.parse.urlencode(fuzz, doseq=True)))
             if tgt in seen: return
             r = SESSION.get(tgt, timeout=8, verify=False)
-            if pl in r.text:
+            if _reflected(pl, r):
                 _record("Reflective", tgt, r, vulns, log, seen); return
 
 def _scan_post(action, fields, payloads, seen, vulns, log, stop):
@@ -162,7 +173,7 @@ def _scan_post(action, fields, payloads, seen, vulns, log, stop):
             if sig in seen: return
             data = fields.copy(); data[field] = pl
             r = SESSION.post(action, data=data, timeout=8, verify=False)
-            if pl in r.text:
+            if _reflected(pl, r):
                 _record("Reflective", action, r, vulns, log, seen, field); return
 
 # ── DOM scanning ─────────────────────────────────────
