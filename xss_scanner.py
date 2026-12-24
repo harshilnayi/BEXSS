@@ -40,7 +40,7 @@ def _write_csv_html(rows: list[dict]):
         f.write("<html><body><h2>XSS Report</h2><table border=1>")
         f.write("<tr>" + "".join(f"<th>{html.escape(k)}</th>" for k in keys) + "</tr>")
         for r in rows:
-            f.write("<tr>" + "".join(f"<td>"+html.escape(str(v))+"</td>" for v in r.values()) + "</tr>")
+            f.write("<tr>" + "".join("<td>"+html.escape(str(v))+"</td>" for v in r.values()) + "</tr>")
         f.write("</table></body></html>")
 
 def _fmt(d: dict, sep="; "): return sep.join(f"{k}: {v}" for k, v in d.items())

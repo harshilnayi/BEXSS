@@ -2,8 +2,7 @@
 utils.py – helpers: thread‑pool, base64 iframe encoder, screenshot saver.
 """
 from concurrent.futures import ThreadPoolExecutor
-import base64, io, os
-from PIL import Image
+import base64, os
 
 def pool(workers: int = 8) -> ThreadPoolExecutor:
     return ThreadPoolExecutor(max_workers=workers)
