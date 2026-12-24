@@ -1,3 +1,4 @@
+import tkinter as tk
 import ttkbootstrap as tb
 from ttkbootstrap.constants import *
 from tkinter.scrolledtext import ScrolledText
@@ -11,9 +12,15 @@ root = tb.Window(themename="solar")
 root.title("Browser XSS Automation Toolkit")
 root.geometry("1024x720")
 root.resizable(True, True)
-root.state("zoomed")
+try:
+    root.state("zoomed")                    # maximise: Windows and macOS
+except tk.TclError:
+    try:
+        root.attributes("-zoomed", True)    # maximise: X11
+    except tk.TclError:
+        pass                                # keep the 1024x720 window
 
-tb.Label(root, text="🔥  Browser XSS Automation Toolkit  🔥",
+tb.Label(root, text="Browser XSS Automation Toolkit",
          font=("Helvetica", 28, "bold"), bootstyle="danger").pack(pady=10)
 frame = tb.Frame(root, padding=20); frame.pack(fill=BOTH, expand=True)
 
@@ -71,17 +78,20 @@ def start_scan():
         if base not in get_urls:          # ensure manual URL is scanned!
             get_urls.insert(0,base)
         gui_log(f"[+] GET: {len(get_urls)}  POST: {len(post_forms)} targets\n","info")
-        full_scan(base,get_urls,post_forms,include,gui_log,pcb_factory(),stop_evt,
-                  verify_tls=verify)
+        try:
+            full_scan(base,get_urls,post_forms,include,gui_log,pcb_factory(),stop_evt,
+                      verify_tls=verify)
+        except Exception as err:          # show the failure instead of a silent dead thread
+            gui_log(f"[!] Scan failed: {type(err).__name__}: {err}\n","vuln")
         finish_bar()
     Thread(target=worker,daemon=True).start()
 def stop_scan():
     stop_evt.set(); gui_log("[!] Stop requested…\n","safe")
 
 btn_row=tb.Frame(frame); btn_row.pack(pady=10)
-tb.Button(btn_row,text="🚀 Start Crawl & Scan 🚀",width=24,
+tb.Button(btn_row,text="Start Crawl & Scan",width=24,
           bootstyle="success-outline",command=start_scan).pack(side=LEFT,padx=10)
-tb.Button(btn_row,text="🛑 Stop Scan",width=16,
+tb.Button(btn_row,text="Stop Scan",width=16,
           bootstyle="danger-outline",command=stop_scan).pack(side=LEFT,padx=10)
 
 # Lab demo servers: both listen on 127.0.0.1 only; their output goes to the log box
@@ -109,4 +119,5 @@ tb.Button(srv,text="Lab demo: callback listener",width=26,
           command=lambda:run("callback_listener.py",
           "[*] Lab demo callback listener: http://127.0.0.1:9000/log\n")).pack(side=LEFT,padx=8)
 
-root.mainloop()
+if __name__ == "__main__":
+    root.mainloop()
