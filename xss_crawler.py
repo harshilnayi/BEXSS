@@ -46,7 +46,8 @@ def crawl(start_url: str, max_depth: int = 2, verify: bool = True):
             method = (form.get("method") or "get").lower()
             fields = {inp.get("name"): (inp.get("value") or "test")
                       for inp in form.find_all(["input", "textarea"]) if inp.get("name")}
-            if method == "post" and fields:
+            # a form that posts to another site (newsletter, payment, SSO) is not a target
+            if method == "post" and fields and _in_scope(action, base_netloc):
                 post_forms.append((action, fields))
 
     return get_urls, post_forms

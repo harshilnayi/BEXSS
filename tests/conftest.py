@@ -3,6 +3,7 @@ import os
 import shutil
 import sys
 import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -20,15 +21,57 @@ def _serve(server):
     return thread
 
 
+def _stop(server, thread):
+    server.shutdown()
+    server.server_close()
+    thread.join(timeout=5)
+
+
 @pytest.fixture()
 def lab():
     """Base URL of a lab server on an OS-assigned port, stopped after the test."""
     server = lab_server.make_server(0)
     thread = _serve(server)
     yield f"http://127.0.0.1:{server.server_address[1]}"
-    server.shutdown()
-    server.server_close()
-    thread.join(timeout=5)
+    _stop(server, thread)
+
+
+class _OtherHostHandler(BaseHTTPRequestHandler):
+    """Answers every request with an empty page and records that it arrived."""
+
+    def _record(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self.server.requests.append((self.command, self.path))
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    do_GET = do_POST = _record
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture()
+def other_host():
+    """A second origin on another 127.0.0.1 port, standing in for a site that is
+    not the scan target. `.url` is its base URL, `.requests` lists what reached it."""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _OtherHostHandler)
+    server.url = f"http://127.0.0.1:{server.server_address[1]}"
+    server.requests = []
+    thread = _serve(server)
+    yield server
+    _stop(server, thread)
+
+
+@pytest.fixture()
+def lab_with_other_host(other_host):
+    """Base URL of a lab whose index also links and posts to other_host."""
+    server = lab_server.make_server(0, other=other_host.url)
+    thread = _serve(server)
+    yield f"http://127.0.0.1:{server.server_address[1]}"
+    _stop(server, thread)
 
 
 @pytest.fixture(autouse=True)

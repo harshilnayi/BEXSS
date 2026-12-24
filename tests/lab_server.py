@@ -33,6 +33,15 @@ INDEX = """<!doctype html>
 </form>
 """
 
+# Added to the index only when the lab is given a second origin, which the tests
+# do: a link and a POST form that leave the site. The crawler must return neither.
+OFFSITE = """<p><a href="{other}/landing?q=hello">a link to another origin</a></p>
+<form method="post" action="{other}/subscribe">
+  <input name="email">
+  <button>Subscribe</button>
+</form>
+"""
+
 # Client-side pages: the server sends the same bytes whatever q is.
 DOM_PAGE = """<!doctype html>
 <title>BEXSS lab</title>
@@ -62,7 +71,8 @@ class LabHandler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         q = parse_qs(url.query).get("q", [""])[0]
         if url.path == "/":
-            self._send(INDEX)
+            other = self.server.other
+            self._send(INDEX + (OFFSITE.format(other=other) if other else ""))
         elif url.path == "/search":
             self._send(f"<!doctype html><p>Results for {q}</p>")
         elif url.path == "/escaped":
@@ -98,11 +108,14 @@ class LabServer(ThreadingHTTPServer):
     # of 5, scans of the lab logged ConnectionErrors at random.
     request_queue_size = 128
     daemon_threads = True
+    other = None    # base URL of a second origin; see OFFSITE
 
 
-def make_server(port: int = 0) -> LabServer:
+def make_server(port: int = 0, other: str | None = None) -> LabServer:
     """Return a server bound to 127.0.0.1; port 0 lets the OS pick a free port."""
-    return LabServer(("127.0.0.1", port), LabHandler)
+    server = LabServer(("127.0.0.1", port), LabHandler)
+    server.other = other
+    return server
 
 
 if __name__ == "__main__":

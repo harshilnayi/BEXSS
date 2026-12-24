@@ -11,6 +11,9 @@ headless Chrome to check for DOM XSS, and writes PDF, CSV and HTML reports.
 **Crawl.** Starting from the URL you enter, the crawler follows `<a href>` links on the same
 host and port, to the depth you set (1 to 5, default 2). It keeps every fetched URL that has a
 query string and every form with `method="post"` and at least one named `input` or `textarea`.
+A form whose `action` points to another host or port is skipped, so that no payload is posted
+to a site you did not enter. "Same host and port" compares the `host:port` part of the URL as
+it is written: `http://` and `https://` under one name count as the same site.
 The URL you entered is always scanned too.
 
 **Reflected check** (`requests`, 8 threads). For each URL, every query parameter in turn is

@@ -59,6 +59,16 @@ def test_crawler_collects_links_with_query_strings(lab):
     assert (f"{lab}/comment", {"name": "guest", "message": "test"}) in post_forms
 
 
+def test_form_that_posts_to_another_host_is_not_scanned(lab_with_other_host, other_host, log):
+    # the index of this lab has a link and a POST form that point at other_host
+    lab = lab_with_other_host
+    get_urls, post_forms = crawl(lab)
+    assert [action for action, _ in post_forms] == [f"{lab}/comment"]
+    assert all(url.startswith(lab + "/") for url in get_urls)
+    xss_scanner.full_scan(lab, get_urls, post_forms, False, log, None, Event(), dom=False)
+    assert other_host.requests == []
+
+
 def test_crawled_links_and_post_forms_are_scanned(lab, log, scratch_cwd):
     get_urls, post_forms = crawl(lab)
     vulns = xss_scanner.full_scan(lab, get_urls, post_forms, False, log, None, Event(),
