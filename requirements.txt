@@ -1,21 +1,20 @@
+# Versions the test suite was run with, on Python 3.12.
+
 # --- Web servers & networking ---
-flask               # payload server + C2 listener
-requests            # HTTP requests in scanner / crawler
+Flask==3.1.3            # lab demo: payload server + callback listener
+requests==2.34.2        # HTTP requests in scanner / crawler
+urllib3==2.8.1          # used directly to silence the warning when TLS checks are switched off
 
-# --- Console colors (optional, for future terminal output) ---
-colorama
-
-# --- Browser automation for DOM‑XSS ---
-selenium
-webdriver-manager    # auto‑downloads the correct ChromeDriver
+# --- Browser automation for the DOM pass ---
+selenium==4.55.0        # finds chromedriver on PATH or downloads a matching one
 
 # --- HTML parsing & crawling ---
-beautifulsoup4
-lxml                 # fast HTML parser used by BS4
+beautifulsoup4==4.15.0
+lxml==6.2.1             # HTML parser used by BS4
 
 # --- PDF reporting with Unicode support ---
-fpdf2                # modern fork of fpdf; import path is still "from fpdf import FPDF"
+fpdf2==2.9.0            # import path is "from fpdf import FPDF"
 
-# --- Modern themed GUI ---
-ttkbootstrap         # stylish Tkinter themes (depends on Pillow)
-pillow               # image support required by ttkbootstrap
+# --- Themed GUI ---
+ttkbootstrap==2.2.8     # Tkinter themes
+pillow==13.0.0          # required by ttkbootstrap
