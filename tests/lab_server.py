@@ -77,6 +77,12 @@ class LabHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _redirect(self, location: str, status: int = 302):
+        self.send_response(status)
+        self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def do_GET(self):
         url = urlparse(self.path)
         q = parse_qs(url.query).get("q", [""])[0]
@@ -98,13 +104,27 @@ class LabHandler(BaseHTTPRequestHandler):
             self._send(f"<!doctype html><!-- last query: {q} --><p>Nothing found.</p>")
         elif url.path in DOM_SINKS:
             self._send(DOM_PAGE % DOM_SINKS[url.path])
+        # Redirects that carry the query string along: to the vulnerable page on
+        # this site, and to the second origin when there is one.
+        elif url.path == "/redirect/same":
+            self._redirect(f"/search?{url.query}")
+        elif url.path == "/redirect/other" and self.server.other:
+            self._redirect(f"{self.server.other}/landing?{url.query}")
         else:
             self._send("not found", "text/plain; charset=utf-8", 404)
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length") or 0)
         form = parse_qs(self.rfile.read(length).decode("utf-8"), keep_blank_values=True)
-        if urlparse(self.path).path != "/comment":
+        path = urlparse(self.path).path
+        # 307: the client repeats the POST, body included, at the new location
+        if path == "/redirect/same":
+            self._redirect("/comment", 307)
+            return
+        if path == "/redirect/other" and self.server.other:
+            self._redirect(f"{self.server.other}/subscribe", 307)
+            return
+        if path != "/comment":
             self._send("not found", "text/plain; charset=utf-8", 404)
             return
         name = html.escape(form.get("name", [""])[0])       # escaped: safe

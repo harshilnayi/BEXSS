@@ -1,6 +1,7 @@
 """
 xss_scanner.py
-• Thread‑pooled GET + POST reflected check (one requests.Session)
+• Thread‑pooled GET + POST reflected check (one requests.Session);
+  redirects are followed only on the host that was asked
 • DOM pass in headless Chrome: a hit means the injected script ran and
   set window.__domxss
 • Saves a screenshot for each DOM hit
@@ -105,6 +106,18 @@ def full_scan(base_url: str,
 # ── worker helpers ────────────────────────────────────
 def _replace(url, payload): return url.replace("FUZZ", urllib.parse.quote_plus(payload))
 
+def _request(method, url, **kw):
+    """Send one scan request. A redirect is followed only while it stays on the
+    host and port that was asked for, so a payload is never passed on to another site."""
+    host = urllib.parse.urlparse(url).netloc
+    r = SESSION.request(method, url, timeout=8, allow_redirects=False, **kw)
+    for _ in range(SESSION.max_redirects):
+        nxt = r.next    # the request that requests would send to follow the redirect
+        if nxt is None or urllib.parse.urlparse(nxt.url).netloc != host: break
+        r = SESSION.send(nxt, timeout=8, allow_redirects=False,
+                         **SESSION.merge_environment_settings(nxt.url, {}, None, None, None))
+    return r
+
 def _reflected(payload, resp) -> bool:
     """True when the payload comes back unchanged in a response a browser renders as HTML.
 
@@ -145,7 +158,7 @@ def _scan_get(url, payloads, seen, vulns, log, stop):
             if stop.is_set(): return
             tgt = _replace(url, pl)
             if tgt in seen: return
-            r = SESSION.get(tgt, timeout=8)
+            r = _request("GET", tgt)
             if _reflected(pl, r):
                 _record("Reflective", tgt, r, vulns, log, seen); return
 
@@ -158,7 +171,7 @@ def _scan_get(url, payloads, seen, vulns, log, stop):
             tgt = urllib.parse.urlunparse(parsed._replace(
                   query=urllib.parse.urlencode(fuzz, doseq=True)))
             if tgt in seen: return
-            r = SESSION.get(tgt, timeout=8)
+            r = _request("GET", tgt)
             if _reflected(pl, r):
                 _record("Reflective", tgt, r, vulns, log, seen); return
 
@@ -169,7 +182,7 @@ def _scan_post(action, fields, payloads, seen, vulns, log, stop):
             sig = f"{action}|{field}"
             if sig in seen: return
             data = fields.copy(); data[field] = pl
-            r = SESSION.post(action, data=data, timeout=8)
+            r = _request("POST", action, data=data)
             if _reflected(pl, r):
                 _record("Reflective", action, r, vulns, log, seen, field); return
 

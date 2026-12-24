@@ -19,6 +19,8 @@ The URL you entered is always scanned too.
 **Reflected check** (`requests`, 8 threads). For each URL, every query parameter in turn is
 replaced with each payload; a `FUZZ` marker anywhere in the URL is replaced as well. For each
 POST form, every field in turn gets each payload while the other fields keep their defaults.
+A redirect is followed only while it stays on the host and port of the request; one that
+points elsewhere is not followed, and the redirect response itself is what gets checked.
 A finding is recorded when both are true:
 
 - the payload comes back unchanged in the response body, and
@@ -55,6 +57,9 @@ a base64 `iframe srcdoc`) with the "Include WAF-bypass payloads" checkbox.
 - No GET forms, no `select` fields, no URL fragments (`#...`), no links created by JavaScript.
   The DOM pass covers URLs only, not forms.
 - No template injection checks and no out-of-band (blind) XSS callbacks.
+- The limit to one host and port has two gaps. The crawler's own page fetches, which carry no
+  payload, follow redirects to any host. In the DOM pass Chrome follows a redirect wherever
+  it points, and the payload goes along when the target copies it into the redirect.
 - No rate limiting and no retries. A scan request that fails is written to the log and ends
   the work on that URL. A page the crawler cannot fetch is skipped without a message.
 - No command line. The GUI is the only entry point.

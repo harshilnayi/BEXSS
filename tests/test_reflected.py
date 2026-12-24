@@ -13,6 +13,12 @@ def scan_get(url, log, include_waf=False):
     return vulns
 
 
+def scan_post(action, fields, log):
+    vulns = []
+    xss_scanner._scan_post(action, fields, all_payloads(False), set(), vulns, log, Event())
+    return vulns
+
+
 def test_every_payload_contains_markup():
     # the reflected check tells raw from escaped output by the '<' in the payload
     assert all("<" in p for p in all_payloads(include_waf=True))
@@ -96,6 +102,23 @@ def test_post_field_is_tested_one_at_a_time(lab, log):
     xss_scanner._scan_post(f"{lab}/comment", {"name": "guest", "message": "test"},
                            all_payloads(False), set(), vulns, log, Event())
     assert [(v["field"], v["type"]) for v in vulns] == [("message", "Reflective")]
+
+
+def test_redirect_on_the_same_host_is_followed(lab, log):
+    # /redirect/same answers 302 to /search with the same query string
+    vulns = scan_get(f"{lab}/redirect/same?q=hello", log)
+    assert [v["type"] for v in vulns] == ["Reflective"]
+    # 307: the form is posted again to /comment
+    vulns = scan_post(f"{lab}/redirect/same", {"name": "guest", "message": "test"}, log)
+    assert [(v["field"], v["type"]) for v in vulns] == [("message", "Reflective")]
+
+
+def test_redirect_to_another_host_is_not_followed(lab_with_other_host, other_host, log):
+    # the target answers with a redirect to other_host that carries the payload along
+    lab = lab_with_other_host
+    assert scan_get(f"{lab}/redirect/other?q=hello", log) == []
+    assert scan_post(f"{lab}/redirect/other", {"email": "test"}, log) == []
+    assert other_host.requests == []
 
 
 def test_worker_exception_reaches_the_log(log, scratch_cwd):
