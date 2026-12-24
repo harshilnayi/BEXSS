@@ -1,0 +1,8 @@
+[flake8]
+# Syntax errors and pyflakes findings (undefined names, unused imports).
+# The pycodestyle layout checks are left off; the code keeps its compact style.
+select = E9,F
+exclude = .git,__pycache__,build,dist,venv,.venv
+per-file-ignores =
+    # ttkbootstrap.constants is star-imported for the Tk layout names (LEFT, BOTH, ...)
+    gui_launcher.py:F403,F405

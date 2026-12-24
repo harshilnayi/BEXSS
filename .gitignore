@@ -17,7 +17,7 @@ ENV/
 .vscode/
 .idea/
 
-# === Mac & Windows OS crap ===
+# === macOS and Windows file-manager files ===
 .DS_Store
 Thumbs.db
 
@@ -29,10 +29,6 @@ dist/
 # === Executables ===
 *.exe
 
-# === SQLite DBs ===
-*.sqlite3
-*.db
-
 # === Env Secrets ===
 .env
 .env.*
@@ -43,3 +39,13 @@ dist/
 
 # === Temporary ===
 *.tmp
+
+# === Scan output (written to the working directory) ===
+scan_log.txt
+scan_report.pdf
+scan_report.csv
+scan_report.html
+screenshots/
+
+# === Test cache ===
+.pytest_cache/

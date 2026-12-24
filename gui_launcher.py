@@ -1,8 +1,9 @@
+import tkinter as tk
 import ttkbootstrap as tb
 from ttkbootstrap.constants import *
 from tkinter.scrolledtext import ScrolledText
 from threading import Thread, Event
-import subprocess, sys
+import subprocess, sys, os
 
 from xss_crawler import crawl
 from xss_scanner import full_scan
@@ -11,9 +12,15 @@ root = tb.Window(themename="solar")
 root.title("Browser XSS Automation Toolkit")
 root.geometry("1024x720")
 root.resizable(True, True)
-root.state("zoomed")
+try:
+    root.state("zoomed")                    # maximise: Windows and macOS
+except tk.TclError:
+    try:
+        root.attributes("-zoomed", True)    # maximise: X11
+    except tk.TclError:
+        pass                                # keep the 1024x720 window
 
-tb.Label(root, text="🔥  Browser XSS Automation Toolkit  🔥",
+tb.Label(root, text="Browser XSS Automation Toolkit",
          font=("Helvetica", 28, "bold"), bootstyle="danger").pack(pady=10)
 frame = tb.Frame(root, padding=20); frame.pack(fill=BOTH, expand=True)
 
@@ -29,6 +36,9 @@ tb.Spinbox(row, from_=1, to=5, textvariable=depth_var, width=6,
 waf_var = tb.BooleanVar()
 tb.Checkbutton(row, text="Include WAF‑bypass payloads",
                variable=waf_var, bootstyle="danger").pack(side=LEFT, padx=12)
+insecure_var = tb.BooleanVar()      # off: TLS certificates are verified
+tb.Checkbutton(row, text="Skip TLS certificate verification",
+               variable=insecure_var, bootstyle="danger").pack(side=LEFT, padx=12)
 
 progress = tb.Progressbar(frame, mode="determinate", length=800,
                           bootstyle="success-striped", maximum=100)
@@ -60,35 +70,54 @@ def start_scan():
     if not base.startswith(("http://","https://")):
         gui_log("[!] Enter full http/https URL\n","safe");return
     depth, include=depth_var.get(),waf_var.get()
+    verify=not insecure_var.get()
     stop_evt.clear()
     def worker():
         gui_log(f"[*] Crawling {base} (depth={depth})…\n","info")
-        get_urls,post_forms=crawl(base,depth)
-        if base not in get_urls:          # ensure manual URL is scanned!
-            get_urls.insert(0,base)
-        gui_log(f"[+] GET: {len(get_urls)}  POST: {len(post_forms)} targets\n","info")
-        full_scan(base,get_urls,post_forms,include,gui_log,pcb_factory(),stop_evt)
+        try:
+            get_urls,post_forms=crawl(base,depth,verify)
+            if base not in get_urls:          # ensure manual URL is scanned!
+                get_urls.insert(0,base)
+            gui_log(f"[+] GET: {len(get_urls)}  POST: {len(post_forms)} targets\n","info")
+            full_scan(base,get_urls,post_forms,include,gui_log,pcb_factory(),stop_evt,
+                      verify_tls=verify)
+        except Exception as err:          # show the failure instead of a silent dead thread
+            gui_log(f"[!] Scan failed: {type(err).__name__}: {err}\n","vuln")
         finish_bar()
     Thread(target=worker,daemon=True).start()
 def stop_scan():
     stop_evt.set(); gui_log("[!] Stop requested…\n","safe")
 
 btn_row=tb.Frame(frame); btn_row.pack(pady=10)
-tb.Button(btn_row,text="🚀 Start Crawl & Scan 🚀",width=24,
+tb.Button(btn_row,text="Start Crawl & Scan",width=24,
           bootstyle="success-outline",command=start_scan).pack(side=LEFT,padx=10)
-tb.Button(btn_row,text="🛑 Stop Scan",width=16,
+tb.Button(btn_row,text="Stop Scan",width=16,
           bootstyle="danger-outline",command=stop_scan).pack(side=LEFT,padx=10)
 
+# Lab demo servers: both listen on 127.0.0.1 only; their output goes to the log box
 srv=tb.Frame(frame);srv.pack(pady=6)
-def run(cmd,msg):subprocess.Popen([sys.executable,cmd],
-               stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);gui_log(msg,"info")
-tb.Button(srv,text="📦 Payload Server",width=18,
+HERE=os.path.dirname(os.path.abspath(__file__))
+procs=[]
+def run(cmd,msg):
+    # -u: unbuffered, so each line the server prints reaches the log at once
+    proc=subprocess.Popen([sys.executable,"-u",os.path.join(HERE,cmd)],text=True,
+                          stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+    procs.append(proc);gui_log(msg,"info")
+    def pump():
+        for line in proc.stdout: gui_log(line,"info")
+    Thread(target=pump,daemon=True).start()
+def on_close():
+    for proc in procs: proc.terminate()      # do not leave the demo servers running
+    root.destroy()
+root.protocol("WM_DELETE_WINDOW",on_close)
+tb.Button(srv,text="Lab demo: payload server",width=26,
           bootstyle="info-outline",
-          command=lambda:run("payload_server.py",
-          "[*] Payload server http://localhost:8080/keylogger.js\n")).pack(side=LEFT,padx=8)
-tb.Button(srv,text="🎧 C2 Listener",width=18,
+          command=lambda:run("demo_payload_server.py",
+          "[*] Lab demo payload server: http://127.0.0.1:8080/keystroke_demo.js\n")).pack(side=LEFT,padx=8)
+tb.Button(srv,text="Lab demo: callback listener",width=26,
           bootstyle="info-outline",
-          command=lambda:run("c2_listener.py",
-          "[*] Listener http://localhost:9000/log\n")).pack(side=LEFT,padx=8)
+          command=lambda:run("callback_listener.py",
+          "[*] Lab demo callback listener: http://127.0.0.1:9000/log\n")).pack(side=LEFT,padx=8)
 
-root.mainloop()
+if __name__ == "__main__":
+    root.mainloop()

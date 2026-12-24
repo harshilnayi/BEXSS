@@ -1,0 +1,4 @@
+# Tests and lint. Installs the runtime requirements too.
+-r requirements.txt
+pytest==9.2.0
+flake8==7.5.0
