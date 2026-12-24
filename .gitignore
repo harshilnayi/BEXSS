@@ -17,7 +17,7 @@ ENV/
 .vscode/
 .idea/
 
-# === Mac & Windows OS crap ===
+# === macOS and Windows file-manager files ===
 .DS_Store
 Thumbs.db
 
@@ -28,10 +28,6 @@ dist/
 
 # === Executables ===
 *.exe
-
-# === SQLite DBs ===
-*.sqlite3
-*.db
 
 # === Env Secrets ===
 .env
