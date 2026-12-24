@@ -3,9 +3,9 @@ report_generator.py – neat PDF w/ zebra rows, cookie flag. CSV/HTML written by
 """
 from datetime import datetime
 from fpdf import FPDF
-import pathlib, urllib.request, os
+import pathlib, urllib.request
 
-FONT = pathlib.Path("DejaVuSans.ttf")
+FONT = pathlib.Path(__file__).with_name("DejaVuSans.ttf")   # next to this file, not the cwd
 if not FONT.exists():
     urllib.request.urlretrieve(
         "https://dejavu-fonts.github.io/downloads/DejaVuSans.ttf", FONT)
