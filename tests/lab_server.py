@@ -104,6 +104,10 @@ class LabHandler(BaseHTTPRequestHandler):
             self._send(f"<!doctype html><!-- last query: {q} --><p>Nothing found.</p>")
         elif url.path in DOM_SINKS:
             self._send(DOM_PAGE % DOM_SINKS[url.path])
+        elif url.path == "/nocontent":
+            # 204: a browser ends the navigation and keeps the page it was showing
+            self.send_response(204)
+            self.end_headers()
         # Redirects that carry the query string along: to the vulnerable page on
         # this site, and to the second origin when there is one.
         elif url.path == "/redirect/same":

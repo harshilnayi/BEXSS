@@ -58,6 +58,13 @@ def test_parameter_that_is_not_fuzzed_is_not_flagged(lab, log):
     assert scan_dom([f"{lab}/dom/write?q=hello"], log) == []
 
 
+def test_finding_is_not_carried_over_to_a_url_that_loads_no_page(lab, log):
+    # /nocontent answers 204: Chrome ends the navigation and keeps the document it
+    # had. Scanned right after a finding, that document is the one with the flag set.
+    vulns = scan_dom([f"{lab}/dom/write?q=FUZZ", f"{lab}/nocontent?q=FUZZ"], log)
+    assert [v["url"].split("?")[0] for v in vulns] == [f"{lab}/dom/write"]
+
+
 # ── the checks below drive their own browser ─────────────────────────────
 
 @pytest.fixture()
