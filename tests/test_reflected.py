@@ -113,6 +113,13 @@ def test_redirect_on_the_same_host_is_followed(lab, log):
     assert [(v["field"], v["type"]) for v in vulns] == [("message", "Reflective")]
 
 
+def test_redirect_is_followed_when_the_host_is_typed_in_upper_case(lab, log):
+    # requests sends the host in lower case, so the redirect comes back with a
+    # host that is spelled differently from the URL that was entered
+    upper = lab.replace("127.0.0.1", "LOCALHOST")
+    assert len(scan_get(f"{upper}/redirect/same?q=hello", log)) == 1
+
+
 def test_redirect_to_another_host_is_not_followed(lab_with_other_host, other_host, log):
     # the target answers with a redirect to other_host that carries the payload along
     lab = lab_with_other_host

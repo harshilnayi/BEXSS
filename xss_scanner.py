@@ -109,8 +109,8 @@ def _replace(url, payload): return url.replace("FUZZ", urllib.parse.quote_plus(p
 def _request(method, url, **kw):
     """Send one scan request. A redirect is followed only while it stays on the
     host and port that was asked for, so a payload is never passed on to another site."""
-    host = urllib.parse.urlparse(url).netloc
     r = SESSION.request(method, url, timeout=8, allow_redirects=False, **kw)
+    host = urllib.parse.urlparse(r.url).netloc      # as requests wrote it: lower case
     for _ in range(SESSION.max_redirects):
         nxt = r.next    # the request that requests would send to follow the redirect
         if nxt is None or urllib.parse.urlparse(nxt.url).netloc != host: break
